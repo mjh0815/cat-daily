@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>냥이의 하루</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #faf9f6; min-height: 100vh; display: flex; justify-content: center; padding: 2rem 1rem; }
+  .app { width: 100%; max-width: 400px; }
+  .date-header { font-size: 13px; color: #888; margin-bottom: 4px; }
+  .app-title { font-size: 22px; font-weight: 600; color: #2c2c2a; margin-bottom: 1.5rem; }
+  .happiness-card { background: #fff; border-radius: 16px; border: 1px solid #eee; padding: 1rem 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+  .happiness-label { font-size: 12px; color: #888; margin-bottom: 8px; }
+  .happiness-row { display: flex; align-items: center; gap: 12px; }
+  .happiness-pct { font-size: 28px; font-weight: 600; color: #2c2c2a; min-width: 56px; }
+  .bar-track { flex: 1; height: 8px; background: #f0ede6; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; background: #e8b84b; transition: width 0.7s cubic-bezier(.4,0,.2,1); }
+  .cat-stage { text-align: center; position: relative; height: 130px; margin-bottom: 1.5rem; }
+  .bubble { position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 5px 14px; font-size: 13px; color: #666; white-space: nowrap; opacity: 0; transition: opacity 0.4s; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+  .bubble.show { opacity: 1; }
+  .tasks-label { font-size: 13px; color: #888; margin-bottom: 10px; }
+  .task-item { display: flex; align-items: flex-start; gap: 12px; background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; transition: background 0.15s, opacity 0.3s; user-select: none; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+  .task-item:hover { background: #f9f8f4; }
+  .task-item.done { opacity: 0.55; background: #f5f4f0; border-color: transparent; }
+  .task-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #ddd; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; transition: all 0.2s; }
+  .task-item.done .task-check { background: #e8b84b; border-color: #e8b84b; }
+  .checkmark { width: 10px; height: 10px; opacity: 0; transition: opacity 0.2s; }
+  .task-item.done .checkmark { opacity: 1; }
+  .task-text { font-size: 14px; color: #2c2c2a; line-height: 1.6; }
+  .task-item.done .task-text { text-decoration: line-through; color: #aaa; }
+  .task-emoji { margin-right: 4px; }
+  .all-done { text-align: center; padding: 1rem; font-size: 14px; color: #888; background: #fff8ec; border-radius: 12px; margin-top: 12px; display: none; border: 1px solid #ffe8a0; }
+  .refresh-btn { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: #888; background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 8px 16px; cursor: pointer; margin-top: 12px; width: 100%; transition: background 0.15s; }
+  .refresh-btn:hover { background: #f5f4f0; }
+  .refresh-icon { font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="date-header" id="dateLabel"></div>
+  <div class="app-title">냥이의 하루</div>
+
+  <div class="happiness-card">
+    <div class="happiness-label">오늘의 행복도</div>
+    <div class="happiness-row">
+      <div class="happiness-pct" id="pct">0%</div>
+      <div class="bar-track"><div class="bar-fill" id="bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="cat-stage">
+    <div class="bubble" id="bubble"></div>
+    <div id="catWrap"></div>
+  </div>
+
+  <div class="tasks-label">오늘의 냥이 미션</div>
+  <div id="taskList"></div>
+  <div class="all-done" id="allDone">오늘 모든 미션 완료! 냥이가 아주 행복해요 ✨</div>
+  <button class="refresh-btn" onclick="newDay()">
+    <span class="refresh-icon">↺</span> 새로운 미션 뽑기
+  </button>
+</div>
+
+<script>
+const ALL_TASKS = [
+  {e:"☀️", t:"따뜻한 햇빛 아래에서 30분 일광욕한다."},
+  {e:"🐾", t:"꾹꾹이를 5분 한다."},
+  {e:"😴", t:"좋아하는 자리에서 낮잠을 잔다."},
+  {e:"🌿", t:"창밖의 새를 5분 이상 집중해서 관찰한다."},
+  {e:"🧴", t:"온몸을 구석구석 그루밍한다."},
+  {e:"📦", t:"박스 또는 좁은 공간에 쏙 들어가 본다."},
+  {e:"🎯", t:"움직이는 물체를 3분간 사냥 연습한다."},
+  {e:"💤", t:"포근한 담요 위에서 동그랗게 웅크린다."},
+  {e:"🪴", t:"화분 냄새를 천천히 맡아본다."},
+  {e:"🐟", t:"간식을 천천히 음미하며 먹는다."},
+  {e:"🌙", t:"밤 공기를 맡으며 창가에 앉아 있는다."},
+  {e:"🎵", t:"기분 좋을 때 그루룩 소리를 낸다."},
+  {e:"🏃", t:"이유 없이 갑자기 전력 질주한다."},
+  {e:"🐭", t:"물건을 발로 밀어서 바닥에 떨어뜨린다."},
+  {e:"🌸", t:"아무것도 하지 않고 멍하니 허공을 바라본다."},
+  {e:"🍃", t:"바람에 흔들리는 커튼을 10분간 구경한다."},
+];
+
+const BUBBLES_IDLE = ["냥..","그루르..","..zz","흠.","뭐지?","냥냥"];
+const BUBBLES_DONE = ["냐하~","기분 좋다!","냥!","행복해","냥냐냥","만족!"];
+
+let tasks = [], checked = [];
+
+function pickTasks() {
+  const s = [...ALL_TASKS].sort(() => Math.random()-0.5);
+  return s.slice(0, 3 + Math.floor(Math.random()*3));
+}
+
+function getHappiness() {
+  if (!tasks.length) return 0;
+  return Math.round(checked.filter(Boolean).length / tasks.length * 100);
+}
+
+function catSVG(pct) {
+  const happy = pct >= 100, mid = pct >= 50;
+  // 얼굴 타원: cx=55, cy=55, rx=32, ry=28
+  // 눈: 좌(42~50, y=47), 우(60~68, y=47) - 얼굴 상단 1/3 위치
+  const eyeL = happy ? "M40 48 Q46 41 52 48" : mid ? "M40 48 Q46 44 52 48" : "M40 49 Q46 48 52 49";
+  const eyeR = happy ? "M60 48 Q66 41 72 48" : mid ? "M60 48 Q66 44 72 48" : "M60 49 Q66 48 72 49";
+  // 입: 코(cx=55,cy=58) 바로 아래
+  const mouth = happy ? "M48 64 Q55 72 62 64" : mid ? "M49 66 Q55 71 61 66" : "M49 68 Q55 66 61 68";
+  const tail = happy ? "M50 90 Q72 70 82 80 Q90 88 76 84" : mid ? "M50 90 Q66 83 76 88 Q81 90 73 93" : "M50 96 Q62 100 72 96";
+  const earC = pct>=100 ? "#f9c74f" : "#e8b84b";
+  return `<svg width="110" height="120" viewBox="0 0 110 120" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="55" cy="100" rx="22" ry="8" fill="#ddd" opacity="0.25"/>
+    <polygon points="24,36 16,14 34,28" fill="${earC}"/>
+    <polygon points="86,36 94,14 76,28" fill="${earC}"/>
+    <polygon points="26,34 20,18 33,29" fill="#f9c5c5" opacity="0.65"/>
+    <polygon points="84,34 90,18 77,29" fill="#f9c5c5" opacity="0.65"/>
+    <ellipse cx="55" cy="55" rx="32" ry="28" fill="#f6f1e9"/>
+    <ellipse cx="55" cy="70" rx="18" ry="12" fill="#eee8df"/>
+    <path d="${eyeL}" stroke="#5a4a3a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path d="${eyeR}" stroke="#5a4a3a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="55" cy="58" rx="3" ry="2" fill="#e8929a"/>
+    <line x1="55" y1="60" x2="55" y2="64" stroke="#5a4a3a" stroke-width="1.2"/>
+    <path d="${mouth}" stroke="#5a4a3a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <line x1="38" y1="58" x2="22" y2="54" stroke="#bbb" stroke-width="1"/>
+    <line x1="38" y1="61" x2="21" y2="61" stroke="#bbb" stroke-width="1"/>
+    <line x1="38" y1="64" x2="22" y2="67" stroke="#bbb" stroke-width="1"/>
+    <line x1="72" y1="58" x2="88" y2="54" stroke="#bbb" stroke-width="1"/>
+    <line x1="72" y1="61" x2="89" y2="61" stroke="#bbb" stroke-width="1"/>
+    <line x1="72" y1="64" x2="88" y2="67" stroke="#bbb" stroke-width="1"/>
+    <ellipse cx="55" cy="86" rx="16" ry="10" fill="#f6f1e9"/>
+    <ellipse cx="43" cy="95" rx="8" ry="5" fill="#eee8df"/>
+    <ellipse cx="67" cy="95" rx="8" ry="5" fill="#eee8df"/>
+    <path d="${tail}" stroke="#d4c9b8" stroke-width="5" fill="none" stroke-linecap="round"/>
+    ${happy ? '<text x="55" y="16" text-anchor="middle" font-size="15">✨</text>' : ''}
+  </svg>`;
+}
+
+function showBubble(msg) {
+  const b = document.getElementById('bubble');
+  b.textContent = msg;
+  b.classList.add('show');
+  setTimeout(() => b.classList.remove('show'), 2200);
+}
+
+function toggle(i) {
+  checked[i] = !checked[i];
+  showBubble(checked.every(Boolean) && tasks.length
+    ? BUBBLES_DONE[Math.floor(Math.random()*BUBBLES_DONE.length)]
+    : BUBBLES_IDLE[Math.floor(Math.random()*BUBBLES_IDLE.length)]);
+  render();
+}
+
+function render() {
+  const pct = getHappiness();
+  document.getElementById('pct').textContent = pct + '%';
+  document.getElementById('bar').style.width = pct + '%';
+  document.getElementById('catWrap').innerHTML = catSVG(pct);
+  document.getElementById('taskList').innerHTML = tasks.map((t,i) => `
+    <div class="task-item ${checked[i]?'done':''}" onclick="toggle(${i})">
+      <div class="task-check">
+        <svg class="checkmark" viewBox="0 0 10 10" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1.5 5L4 7.5L8.5 2.5"/>
+        </svg>
+      </div>
+      <div class="task-text"><span class="task-emoji">${t.e}</span>${t.t}</div>
+    </div>`).join('');
+  document.getElementById('allDone').style.display =
+    (checked.every(Boolean) && tasks.length) ? 'block' : 'none';
+}
+
+function newDay() {
+  tasks = pickTasks();
+  checked = new Array(tasks.length).fill(false);
+  render();
+  showBubble(BUBBLES_IDLE[Math.floor(Math.random()*BUBBLES_IDLE.length)]);
+}
+
+function setDate() {
+  const d = new Date();
+  const days = ['일','월','화','수','목','금','토'];
+  document.getElementById('dateLabel').textContent =
+    `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
+}
+
+setDate();
+newDay();
+</script>
+</body>
+</html>
